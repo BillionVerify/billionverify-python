@@ -1,6 +1,6 @@
 """BillionVerify Python SDK - Official SDK for BillionVerify email verification API."""
 
-from .client import AsyncBillionVerify, BillionVerify
+from .client import AsyncBillionVerify, BillionVerify, verify_webhook_delivery
 from .exceptions import (
     AuthenticationError,
     BillionVerifyError,
@@ -14,7 +14,15 @@ from .types import (
     BulkVerificationResult,
     BulkVerifyResponse,
     CreditsResponse,
+    DeliverabilityBuckets,
+    DisposableCheck,
     DomainReputation,
+    DomainSearchBatchCreated,
+    DomainSearchBatchPage,
+    DomainSearchBatchProgress,
+    DomainSearchBatchStatus,
+    DomainSearchCreated,
+    DomainSearchStatus,
     FileTaskStatus,
     FileUploadResponse,
     HealthCheckResponse,
@@ -26,7 +34,7 @@ from .types import (
     WebhookEvent,
 )
 
-__version__ = "1.2.2"
+__version__ = "1.3.0"
 
 __all__ = [
     # Clients
@@ -43,6 +51,16 @@ __all__ = [
     "CreditsResponse",
     "HealthCheckResponse",
     "DomainReputation",
+    "DeliverabilityBuckets",
+    "DisposableCheck",
+    "DomainSearchCreated",
+    "DomainSearchStatus",
+    "DomainSearchBatchCreated",
+    "DomainSearchBatchProgress",
+    "DomainSearchBatchStatus",
+    "DomainSearchBatchPage",
+    # Helpers
+    "verify_webhook_delivery",
     "JobStatus",
     "Webhook",
     "WebhookEvent",

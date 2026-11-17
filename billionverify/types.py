@@ -5,7 +5,19 @@ from typing import Any, Dict, List, Literal, Optional
 
 
 VerificationStatus = Literal["valid", "invalid", "unknown", "risky", "disposable", "catchall", "role"]
-JobStatus = Literal["pending", "parsing", "processing", "completed", "failed"]
+JobStatus = Literal[
+    "preparing",
+    "pending",
+    "parsing",
+    "running",
+    "processing",
+    "merging",
+    "paused",
+    "completed",
+    "completed_with_warning",
+    "failed",
+    "cancelled",
+]
 WebhookEvent = Literal["file.completed", "file.failed"]
 
 
@@ -23,10 +35,10 @@ class ResponseMetadata:
 
 @dataclass
 class DomainReputation:
-    """Domain reputation details.
+    """MX IP reputation (blacklist) details. Display only: never changes status, score or billing.
 
     Built with :meth:`from_dict`, which ignores fields this SDK version does not
-    know, so the API can add fields without breaking older SDK releases.
+    know and null values, so the API can add fields without breaking older SDK releases.
     """
 
     mx_ip: str = ""
@@ -39,6 +51,7 @@ class DomainReputation:
     drop_listed: bool = False
     drop_cidr: Optional[str] = None
     drop_sblid: Optional[str] = None
+    drop_attribution: Optional[str] = None
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "DomainReputation":
@@ -48,22 +61,34 @@ class DomainReputation:
 
 
 @dataclass
+class DeliverabilityBuckets:
+    """Pre-aggregated deliverability buckets of a bulk response or a file job."""
+
+    strict_deliverable: int = 0
+    usable_with_catchall: int = 0
+    not_deliverable: int = 0
+    unknown: int = 0
+    anti_verified: int = 0
+    transient_failure: int = 0
+
+
+@dataclass
 class VerificationResult:
     """Detailed verification result."""
 
     email: str
     status: VerificationStatus
-    score: float
-    is_deliverable: bool
-    is_disposable: bool
-    is_catchall: bool
-    is_role: bool
-    is_free: bool
-    domain: str
-    check_smtp: bool
-    reason: str
-    response_time: int
-    credits_used: int
+    score: float = 0.0
+    is_deliverable: bool = False
+    is_disposable: bool = False
+    is_catchall: bool = False
+    is_role: bool = False
+    is_free: bool = False
+    domain: str = ""
+    check_smtp: bool = False
+    reason: str = ""
+    response_time: int = 0
+    credits_used: int = 0
     domain_age: Optional[int] = None
     mx_records: List[str] = field(default_factory=list)
     domain_reputation: Optional[DomainReputation] = None
@@ -73,22 +98,49 @@ class VerificationResult:
     smtp_response: Optional[str] = None
     error_message: Optional[str] = None
     response_metadata: Optional[ResponseMetadata] = None
+    mx_ip: Optional[str] = None
+    mx_asn: Optional[int] = None
+    mx_as_org: Optional[str] = None
+    smtp_result: Optional[str] = None
+    catch_all_evidence: Optional[str] = None
+    suggestion: Optional[str] = None
+    alias_of: Optional[str] = None
+    risk_reasons: List[str] = field(default_factory=list)
+    verification_mode: Optional[str] = None
+    retryable: bool = False
+    smtputf8: bool = False
+    retry_after_seconds: Optional[int] = None
 
 
 @dataclass
 class BulkVerificationResult:
-    """Result from synchronous bulk verification."""
+    """Result from synchronous bulk verification (one row per address)."""
 
     email: str
     status: VerificationStatus
-    score: float
-    is_deliverable: bool
-    is_disposable: bool
-    is_catchall: bool
-    is_role: bool
-    is_free: bool
-    domain: str
-    reason: str
+    score: float = 0.0
+    is_deliverable: bool = False
+    is_disposable: bool = False
+    is_catchall: bool = False
+    is_role: bool = False
+    is_free: bool = False
+    domain: str = ""
+    reason: str = ""
+    credits_used: int = 0
+    check_smtp: bool = False
+    response_time: int = 0
+    domain_age: Optional[int] = None
+    mx_records: List[str] = field(default_factory=list)
+    domain_reputation: Optional[DomainReputation] = None
+    domain_suggestion: Optional[str] = None
+    smtp_result: Optional[str] = None
+    catch_all_evidence: Optional[str] = None
+    alias_of: Optional[str] = None
+    risk_reasons: List[str] = field(default_factory=list)
+    verification_mode: Optional[str] = None
+    retryable: bool = False
+    smtputf8: bool = False
+    retry_after_seconds: Optional[int] = None
 
 
 @dataclass
@@ -101,6 +153,21 @@ class BulkVerifyResponse:
     invalid_emails: int
     credits_used: int
     process_time: int
+    response_metadata: Optional[ResponseMetadata] = None
+    retryable_emails: List[str] = field(default_factory=list)
+    deferred_emails: List[str] = field(default_factory=list)
+    retry_after_seconds: Optional[int] = None
+    deliverability_buckets: Optional[DeliverabilityBuckets] = None
+
+
+@dataclass
+class DisposableCheck:
+    """Result of the free disposable-domain lookup."""
+
+    email: str
+    domain: str = ""
+    is_disposable: bool = False
+    checked_at: Optional[str] = None
     response_metadata: Optional[ResponseMetadata] = None
 
 
@@ -119,6 +186,7 @@ class FileUploadResponse:
     unique_emails: Optional[int] = None
     total_rows: Optional[int] = None
     email_column: Optional[str] = None
+    email_column_candidates: List[str] = field(default_factory=list)
 
 
 @dataclass
@@ -152,6 +220,23 @@ class FileTaskStatus:
     failed_chunks: Optional[int] = None
     unique_emails: Optional[int] = None
     total_rows: Optional[int] = None
+    stage: Optional[str] = None
+    pending_retry_emails: Optional[int] = None
+    email_progress: Optional[int] = None
+    chunk_progress: Optional[int] = None
+    progress_source: Optional[str] = None
+    disposable_charged_emails: Optional[int] = None
+    cache_hit_not_charged: Optional[int] = None
+    pause_reason: Optional[str] = None
+    restart_attempts: Optional[int] = None
+    current_attempt: Optional[int] = None
+    result_download_available: Optional[bool] = None
+    result_download_expires_at: Optional[str] = None
+    result_download_unavailable_reason: Optional[str] = None
+    capacity_wait: Optional[Dict[str, Any]] = None
+    runtime_hints: Optional[Dict[str, Any]] = None
+    deliverability_buckets: Optional[DeliverabilityBuckets] = None
+    response_metadata: Optional[ResponseMetadata] = None
 
 
 @dataclass
@@ -178,6 +263,9 @@ class Webhook:
     is_active: bool
     created_at: str
     updated_at: str
+    last_delivery_status: Optional[str] = None
+    last_delivery_at: Optional[str] = None
+    last_error: Optional[str] = None
 
 
 @dataclass
@@ -186,3 +274,78 @@ class HealthCheckResponse:
 
     status: str
     version: Optional[str] = None
+    time: Optional[int] = None
+
+
+@dataclass
+class DomainSearchCreated:
+    """A domain search that was accepted. Poll it with ``get_domain_search``."""
+
+    search_id: str
+    status: str
+    domain: str = ""
+    credits_reserved: int = 0
+    status_url: Optional[str] = None
+    response_metadata: Optional[ResponseMetadata] = None
+
+
+@dataclass
+class DomainSearchStatus:
+    """A domain search's state. ``result`` (emails, crawl_report, warnings) is set once it finished."""
+
+    search_id: str
+    status: str
+    domain: str = ""
+    credits_charged: int = 0
+    result: Optional[Dict[str, Any]] = None
+    response_metadata: Optional[ResponseMetadata] = None
+
+
+@dataclass
+class DomainSearchBatchCreated:
+    """A batch domain search that was accepted."""
+
+    batch_id: str
+    status: str
+    total_rows: int = 0
+    unique_domains: int = 0
+    max_emails: Optional[int] = None
+    include_role_based: Optional[bool] = None
+    max_pages: Optional[int] = None
+    status_url: Optional[str] = None
+    results_url: Optional[str] = None
+    response_metadata: Optional[ResponseMetadata] = None
+
+
+@dataclass
+class DomainSearchBatchProgress:
+    """Progress counters of a batch domain search."""
+
+    total_rows: int = 0
+    processed: int = 0
+    found: int = 0
+    emails_returned: int = 0
+    unique_domains: int = 0
+
+
+@dataclass
+class DomainSearchBatchStatus:
+    """A batch domain search's state; ``credits_charged`` grows as rows settle."""
+
+    batch_id: str
+    status: str
+    max_emails: Optional[int] = None
+    max_pages: Optional[int] = None
+    progress: Optional[DomainSearchBatchProgress] = None
+    credits_charged: int = 0
+    response_metadata: Optional[ResponseMetadata] = None
+
+
+@dataclass
+class DomainSearchBatchPage:
+    """One page of batch domain searches."""
+
+    items: List[Dict[str, Any]] = field(default_factory=list)
+    has_more: bool = False
+    next_cursor: Optional[str] = None
+    response_metadata: Optional[ResponseMetadata] = None

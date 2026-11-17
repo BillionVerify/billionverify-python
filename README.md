@@ -45,7 +45,7 @@ Uses the `/verify/single` endpoint:
 ```python
 result = client.verify(
     email="user@example.com",
-    check_smtp=True,  # Optional: Perform SMTP verification (default: True)
+    check_smtp=None,  # Optional: force SMTP on/off; left out, the server default applies
     force_refresh=False,  # Optional: Bypass cache and force live verification (default: False)
     include_domain_reputation=False,  # Optional: Include domain reputation details (default: False)
 )
@@ -101,9 +101,8 @@ For large lists, use `upload_file()` for asynchronous file verification:
 # Upload a file for async verification
 task = client.upload_file(
     file_path="emails.csv",
-    check_smtp=True,
     email_column="email",        # Column name for CSV files
-    preserve_original=True,      # Keep original columns in results
+    preserve_original=True,      # Optional; left out, the server default (True) applies
 )
 
 print(f"Task ID: {task.task_id}")
@@ -118,12 +117,17 @@ status = client.get_file_task_status(
 print(f"Progress: {status.progress}%")
 print(f"Processed: {status.processed_emails}/{status.total_emails}")
 
-# Wait for completion (polling)
+# Wait until the task stops moving on its own (polling). Returns on completed,
+# completed_with_warning, failed, cancelled or paused.
 completed = client.wait_for_file_task(
     task_id=task.task_id,
     poll_interval=5.0,  # seconds
     max_wait=600.0,     # seconds
 )
+print(completed.deliverability_buckets.strict_deliverable)
+
+# A paused task continues with:
+client.resume_job(task.task_id)
 
 # Download results as CSV with optional filters
 output_file = client.download_file_results(
@@ -139,6 +143,37 @@ output_file = client.download_file_results(
 )
 print(f"Results saved to: {output_file}")
 ```
+
+`get_file_job_status` and `wait_for_file_job` are aliases of `get_file_task_status` and `wait_for_file_task`.
+
+Result files are served from a pre-signed storage URL. The SDK follows that redirect itself and does not send your API key to the storage host.
+
+## Free Disposable Check
+
+```python
+client.check_disposable("someone@mailinator.com").is_disposable          # POST
+client.check_disposable_via_query("someone@mailinator.com").is_disposable  # GET
+```
+
+## Domain Search
+
+Give a domain, get the emails published on its site, each one verified. It runs asynchronously and costs 5 credits per returned email; `max_emails` (1-200) caps the bill.
+
+```python
+search = client.create_domain_search("example.com", max_emails=20, include_role_based=False, max_pages=100)
+done = client.wait_for_domain_search(search.search_id)  # completed, completed_with_warning or failed
+for item in done.result["emails"]:
+    print(item["email"])
+
+# A CSV of domains
+batch = client.create_domain_search_batch("domains.csv", max_emails=10, column_map={"domain": "Company Website"})
+client.get_domain_search_batch(batch.batch_id).progress.processed
+client.list_domain_search_batches(limit=20, status="completed").items
+csv_text = client.download_domain_search_batch_results(batch.batch_id)  # 409 until the batch has finished
+client.download_domain_search_batch_results(batch.batch_id, "batch.csv")  # or save to a file
+```
+
+The async client has the same methods (`await client.create_domain_search(...)`).
 
 ## Async Support
 
@@ -204,15 +239,19 @@ for wh in webhooks:
 # Delete a webhook
 client.delete_webhook(webhook.id)
 
-# Verify webhook signature
-from billionverify import BillionVerify
+# Verify a delivery
+from billionverify import verify_webhook_delivery
 
-is_valid = BillionVerify.verify_webhook_signature(
-    payload=raw_body,
-    signature=signature_header,
+is_valid = verify_webhook_delivery(
+    payload=raw_body,                              # exactly as received
+    signature=headers["X-Webhook-Signature"],      # sha256=<hex>
+    timestamp=headers["X-Webhook-Timestamp"],      # Unix seconds
     secret="your-webhook-secret",
+    tolerance=300,  # deliveries older (or newer) than this are rejected; 0 turns the check off
 )
 ```
+
+The server signs `"<timestamp>.<raw body>"` with HMAC-SHA256. `BillionVerify.verify_webhook_signature(payload, signature, secret)`, which checks the body alone, does not match a real delivery; use `verify_webhook_delivery`. A blank secret or a malformed timestamp always returns `False`.
 
 ## Error Handling
 
@@ -294,6 +333,7 @@ from billionverify import (
     FileUploadResponse,
     FileTaskStatus,
     CreditsResponse,
+    DomainSearchStatus,
     VerificationStatus,
 )
 
