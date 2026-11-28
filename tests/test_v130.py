@@ -753,6 +753,6 @@ def test_rate_limit_after_the_retries(api, clock):
 def test_versions_agree():
     import billionverify
 
-    assert billionverify.__version__ == client_module.SDK_VERSION == "1.3.0"
+    assert billionverify.__version__ == client_module.SDK_VERSION
     with open("pyproject.toml") as fh:
-        assert 'version = "1.3.0"' in fh.read()
+        assert f'version = "{client_module.SDK_VERSION}"' in fh.read()

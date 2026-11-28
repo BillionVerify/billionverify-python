@@ -53,7 +53,7 @@ DEFAULT_RETRIES = 3
 # HTTP connection-pool ceiling. This caps how many requests can be in flight
 # at once; the caller controls it via the `max_connections` client argument.
 DEFAULT_MAX_CONNECTIONS = 100
-SDK_VERSION = "1.3.0"
+SDK_VERSION = "1.4.0"
 
 MAX_BATCH_EMAILS = 50
 MAX_REDIRECTS = 5
