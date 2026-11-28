@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `list_file_jobs(limit, status, cursor)` on both clients for `GET /v1/verify/file`: one page of file jobs, newest first, as `FileJobPage` with `FileJobListItem` items, `has_more` and `next_cursor`.
+- `file_name` on `FileTaskStatus`.
+- `WebhookEvent` includes `domain_search.completed` and `domain_search.batch_completed`.
+
+### Changed
+
+- `get_file_task_status` / `get_file_job_status` accept a `timeout` of 0-90 seconds (was 0-300). The server returns as soon as the task is completed, completed_with_warning, failed, cancelled or paused, with the same full status as without `timeout`.
+
 ## 1.3.0
 
 Covers every operation of the current BillionVerify API, on both the sync and the async client.

@@ -104,7 +104,7 @@ def get_task_status_example(task_id: str):
             print("\nWaiting with long-polling (up to 60 seconds)...")
             status = client.get_file_task_status(
                 task_id=task_id,
-                timeout=60,  # Long-poll timeout in seconds (0-300)
+                timeout=60,  # Long-poll timeout in seconds (0-90)
             )
             print(f"After long-poll - Status: {status.status}")
 

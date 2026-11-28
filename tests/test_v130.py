@@ -301,8 +301,10 @@ def test_get_file_job_status_alias_and_long_polling(api):
     )
     assert api.call("get_file_job_status", "job-1", 60).status == "completed"
     assert route.calls.last.request.url.params["timeout"] == "60"
+    api.call("get_file_job_status", "job-1", 90)
+    assert route.calls.last.request.url.params["timeout"] == "90"
     with pytest.raises(ValidationError):
-        api.call("get_file_job_status", "job-1", 301)
+        api.call("get_file_job_status", "job-1", 91)
     with pytest.raises(ValidationError):
         api.call("get_file_job_status", "job-1", -1)
 
@@ -621,6 +623,37 @@ def test_wait_for_domain_search_times_out(api, clock):
     )
     with pytest.raises(TimeoutError):
         api.call("wait_for_domain_search", "s1", poll_interval=5, max_wait=12)
+
+
+@respx.mock
+def test_list_file_jobs(api):
+    listing = respx.get(f"{BASE}/verify/file").mock(
+        return_value=httpx.Response(
+            200,
+            json=envelope(
+                {
+                    "items": [{"task_id": "job-1", "status": "completed", "file_name": "emails.csv", "valid_emails": 8, "completed_at": None}],
+                    "has_more": True,
+                    "next_cursor": "c2",
+                }
+            ),
+        )
+    )
+    page = api.call("list_file_jobs", limit=5, status="completed", cursor="c1")
+    params = listing.calls.last.request.url.params
+    assert (params["limit"], params["status"], params["cursor"]) == ("5", "completed", "c1")
+    assert page.has_more and page.next_cursor == "c2"
+    assert page.items[0].file_name == "emails.csv" and page.items[0].valid_emails == 8 and page.items[0].completed_at is None
+    api.call("list_file_jobs")
+    assert dict(listing.calls.last.request.url.params) == {}
+
+
+@respx.mock
+def test_file_status_carries_file_name(api):
+    respx.get(f"{BASE}/verify/file/job-1").mock(
+        return_value=httpx.Response(200, json=envelope({"task_id": "job-1", "status": "running", "file_name": "emails.csv"}))
+    )
+    assert api.call("get_file_task_status", "job-1").file_name == "emails.csv"
 
 
 @respx.mock

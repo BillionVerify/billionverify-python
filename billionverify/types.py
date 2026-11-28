@@ -18,7 +18,12 @@ JobStatus = Literal[
     "failed",
     "cancelled",
 ]
-WebhookEvent = Literal["file.completed", "file.failed"]
+WebhookEvent = Literal[
+    "file.completed",
+    "file.failed",
+    "domain_search.completed",
+    "domain_search.batch_completed",
+]
 
 
 @dataclass
@@ -202,6 +207,7 @@ class FileTaskStatus:
     invalid_emails: int
     unknown_emails: int
     credits_used: int
+    file_name: Optional[str] = None
     risky_emails: int = 0
     disposable_emails: int = 0
     role_emails: int = 0
@@ -236,6 +242,40 @@ class FileTaskStatus:
     capacity_wait: Optional[Dict[str, Any]] = None
     runtime_hints: Optional[Dict[str, Any]] = None
     deliverability_buckets: Optional[DeliverabilityBuckets] = None
+    response_metadata: Optional[ResponseMetadata] = None
+
+
+@dataclass
+class FileJobListItem:
+    """One job in ``GET /v1/verify/file``: a subset of ``FileTaskStatus``."""
+
+    task_id: str
+    status: JobStatus
+    file_name: Optional[str] = None
+    progress: int = 0
+    total_emails: int = 0
+    processed_emails: int = 0
+    valid_emails: int = 0
+    invalid_emails: int = 0
+    role_emails: int = 0
+    catchall_emails: int = 0
+    unknown_emails: int = 0
+    risky_emails: int = 0
+    disposable_emails: int = 0
+    started_at: Optional[str] = None
+    completed_at: Optional[str] = None
+    error_message: Optional[str] = None
+    result_download_available: Optional[bool] = None
+    download_url: Optional[str] = None
+
+
+@dataclass
+class FileJobPage:
+    """One page of file jobs, newest first."""
+
+    items: List[FileJobListItem] = field(default_factory=list)
+    has_more: bool = False
+    next_cursor: Optional[str] = None
     response_metadata: Optional[ResponseMetadata] = None
 
 

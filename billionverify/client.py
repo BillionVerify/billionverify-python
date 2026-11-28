@@ -36,6 +36,8 @@ from .types import (
     DomainSearchBatchStatus,
     DomainSearchCreated,
     DomainSearchStatus,
+    FileJobListItem,
+    FileJobPage,
     FileTaskStatus,
     FileUploadResponse,
     HealthCheckResponse,
@@ -409,6 +411,7 @@ def _parse_file_task_status(data: Dict[str, Any], metadata: Optional[ResponseMet
         invalid_emails=data.get("invalid_emails", 0),
         unknown_emails=data.get("unknown_emails", 0),
         credits_used=data.get("credits_used", 0),
+        file_name=data.get("file_name"),
         risky_emails=data.get("risky_emails", 0),
         disposable_emails=data.get("disposable_emails", 0),
         role_emails=data.get("role_emails", 0),
@@ -443,6 +446,40 @@ def _parse_file_task_status(data: Dict[str, Any], metadata: Optional[ResponseMet
         capacity_wait=data.get("capacity_wait"),
         runtime_hints=data.get("runtime_hints"),
         deliverability_buckets=_parse_buckets(data.get("deliverability_buckets")),
+        response_metadata=metadata,
+    )
+
+
+def _parse_file_job_page(data: Dict[str, Any], metadata: Optional[ResponseMetadata]) -> FileJobPage:
+    """Parse ``GET /v1/verify/file`` into FileJobPage."""
+    items = []
+    for item in data.get("items") or []:
+        items.append(
+            FileJobListItem(
+                task_id=item["task_id"],
+                status=item["status"],
+                file_name=item.get("file_name"),
+                progress=item.get("progress") or 0,
+                total_emails=item.get("total_emails") or 0,
+                processed_emails=item.get("processed_emails") or 0,
+                valid_emails=item.get("valid_emails") or 0,
+                invalid_emails=item.get("invalid_emails") or 0,
+                role_emails=item.get("role_emails") or 0,
+                catchall_emails=item.get("catchall_emails") or 0,
+                unknown_emails=item.get("unknown_emails") or 0,
+                risky_emails=item.get("risky_emails") or 0,
+                disposable_emails=item.get("disposable_emails") or 0,
+                started_at=item.get("started_at"),
+                completed_at=item.get("completed_at"),
+                error_message=item.get("error_message"),
+                result_download_available=item.get("result_download_available"),
+                download_url=item.get("download_url"),
+            )
+        )
+    return FileJobPage(
+        items=items,
+        has_more=_bool(data.get("has_more")),
+        next_cursor=data.get("next_cursor") or None,
         response_metadata=metadata,
     )
 
@@ -931,19 +968,21 @@ class BillionVerify:
 
         Args:
             task_id: The file task ID.
-            timeout: Long-polling timeout in seconds (0-300). If > 0, the request
-                     will wait up to this many seconds for the task to complete.
+            timeout: Long-polling timeout in seconds (0-90). If > 0, the request waits up to
+                     this many seconds and returns as soon as the task is completed,
+                     completed_with_warning, failed, cancelled or paused, with the same
+                     full status as without a timeout.
 
         Returns:
             FileTaskStatus with current task status.
         """
         params: Dict[str, Any] = {}
         if timeout > 0:
-            if timeout > 300:
-                raise ValidationError("Timeout must be between 0 and 300 seconds")
+            if timeout > 90:
+                raise ValidationError("Timeout must be between 0 and 90 seconds")
             params["timeout"] = timeout
         elif timeout < 0:
-            raise ValidationError("Timeout must be between 0 and 300 seconds")
+            raise ValidationError("Timeout must be between 0 and 90 seconds")
 
         # Adjust request timeout for long-polling
         custom_timeout = self.timeout + timeout if timeout > 0 else None
@@ -955,6 +994,22 @@ class BillionVerify:
         data = _ensure_dict(raw, endpoint, metadata)
         with _parsing(endpoint, metadata):
             return _parse_file_task_status(data, metadata)
+
+    def list_file_jobs(
+        self,
+        limit: Optional[int] = None,
+        status: Optional[str] = None,
+        cursor: Optional[str] = None,
+    ) -> FileJobPage:
+        """One page of file jobs, newest first (limit up to 100, default 20).
+
+        Pass ``next_cursor`` as ``cursor`` while ``has_more`` is true.
+        """
+        params = _clean({"limit": limit, "status": status, "cursor": cursor})
+        raw, metadata = self._request("GET", "/verify/file", params=params if params else None)
+        data = _ensure_dict(raw, "/verify/file", metadata)
+        with _parsing("/verify/file", metadata):
+            return _parse_file_job_page(data, metadata)
 
     def get_file_job_status(self, job_id: str, timeout: int = 0) -> FileTaskStatus:
         """Alias of ``get_file_task_status`` (the API calls it a job)."""
@@ -1726,19 +1781,21 @@ class AsyncBillionVerify:
 
         Args:
             task_id: The file task ID.
-            timeout: Long-polling timeout in seconds (0-300). If > 0, the request
-                     will wait up to this many seconds for the task to complete.
+            timeout: Long-polling timeout in seconds (0-90). If > 0, the request waits up to
+                     this many seconds and returns as soon as the task is completed,
+                     completed_with_warning, failed, cancelled or paused, with the same
+                     full status as without a timeout.
 
         Returns:
             FileTaskStatus with current task status.
         """
         params: Dict[str, Any] = {}
         if timeout > 0:
-            if timeout > 300:
-                raise ValidationError("Timeout must be between 0 and 300 seconds")
+            if timeout > 90:
+                raise ValidationError("Timeout must be between 0 and 90 seconds")
             params["timeout"] = timeout
         elif timeout < 0:
-            raise ValidationError("Timeout must be between 0 and 300 seconds")
+            raise ValidationError("Timeout must be between 0 and 90 seconds")
 
         # Adjust request timeout for long-polling
         custom_timeout = self.timeout + timeout if timeout > 0 else None
@@ -1750,6 +1807,22 @@ class AsyncBillionVerify:
         data = _ensure_dict(raw, endpoint, metadata)
         with _parsing(endpoint, metadata):
             return _parse_file_task_status(data, metadata)
+
+    async def list_file_jobs(
+        self,
+        limit: Optional[int] = None,
+        status: Optional[str] = None,
+        cursor: Optional[str] = None,
+    ) -> FileJobPage:
+        """One page of file jobs, newest first (limit up to 100, default 20).
+
+        Pass ``next_cursor`` as ``cursor`` while ``has_more`` is true.
+        """
+        params = _clean({"limit": limit, "status": status, "cursor": cursor})
+        raw, metadata = await self._request("GET", "/verify/file", params=params if params else None)
+        data = _ensure_dict(raw, "/verify/file", metadata)
+        with _parsing("/verify/file", metadata):
+            return _parse_file_job_page(data, metadata)
 
     async def get_file_job_status(self, job_id: str, timeout: int = 0) -> FileTaskStatus:
         """Alias of ``get_file_task_status`` (the API calls it a job)."""

@@ -1,7 +1,7 @@
 """Webhooks example for BillionVerify Python SDK.
 
 This example demonstrates:
-- Creating webhooks (events: file.completed, file.failed)
+- Creating webhooks (events: file.completed, file.failed, domain_search.completed, domain_search.batch_completed)
 - Listing webhooks
 - Deleting webhooks
 - Verifying webhook signatures
@@ -27,7 +27,7 @@ def create_webhook_example():
     with BillionVerify(api_key=API_KEY) as client:
         try:
             # Create a webhook for file verification events
-            # Available events: file.completed, file.failed
+            # Available events: file.completed, file.failed, domain_search.completed, domain_search.batch_completed
             webhook = client.create_webhook(
                 url="https://your-app.com/webhooks/billionverify",
                 events=["file.completed", "file.failed"],

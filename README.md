@@ -112,10 +112,16 @@ print(f"Estimated count: {task.estimated_count}")
 # Get task status (with optional long-polling)
 status = client.get_file_task_status(
     task_id=task.task_id,
-    timeout=60,  # Long-poll for up to 60 seconds (0-300)
+    timeout=60,  # Long-poll for up to 60 seconds (0-90); returns early once the task ends or pauses
 )
+print(f"File: {status.file_name}")
 print(f"Progress: {status.progress}%")
 print(f"Processed: {status.processed_emails}/{status.total_emails}")
+
+# List tasks, newest first (one page; pass next_cursor as cursor while has_more)
+page = client.list_file_jobs(limit=20, status="completed")
+for job in page.items:
+    print(job.task_id, job.file_name, job.status)
 
 # Wait until the task stops moving on its own (polling). Returns on completed,
 # completed_with_warning, failed, cancelled or paused.
@@ -226,7 +232,7 @@ Webhooks support events: `file.completed`, `file.failed`
 # Create a webhook
 webhook = client.create_webhook(
     url="https://your-app.com/webhooks/billionverify",
-    events=["file.completed", "file.failed"],
+    events=["file.completed", "file.failed", "domain_search.completed", "domain_search.batch_completed"],
 )
 print(f"Webhook ID: {webhook.id}")
 print(f"Secret: {webhook.secret}")  # Save this for signature verification
@@ -250,6 +256,8 @@ is_valid = verify_webhook_delivery(
     tolerance=300,  # deliveries older (or newer) than this are rejected; 0 turns the check off
 )
 ```
+
+Events: `file.completed` (job finished as `completed` or `completed_with_warning`), `file.failed`, `domain_search.completed` (a domain search ended; `data.status` is `completed`, `completed_with_warning` or `failed`, `data.search_id` identifies it) and `domain_search.batch_completed` (a batch ended with the same three statuses; `data.batch_id`). Every delivery carries an `X-Webhook-Delivery-ID` header; failed deliveries are retried, so the same ID can arrive more than once, and handlers should be idempotent.
 
 The server signs `"<timestamp>.<raw body>"` with HMAC-SHA256. `BillionVerify.verify_webhook_signature(payload, signature, secret)`, which checks the body alone, does not match a real delivery; use `verify_webhook_delivery`. A blank secret or a malformed timestamp always returns `False`.
 
