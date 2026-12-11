@@ -8,6 +8,8 @@ Official Python SDK for the BillionVerify email verification API.
 **PyPI:** https://pypi.org/project/billionverify/
 **Documentation:** https://billionverify.com/docs
 
+Need to check a list without writing code? The free [BillionVerify Email Checker](https://billionverify.com/email-checker) checks lists of up to 1,000 addresses: it tests format, domain mail records, disposable domains and role names. No sign-up or credit card needed.
+
 ## Installation
 
 ```bash
@@ -364,6 +366,11 @@ The verification status can be one of:
 - `disposable` - Temporary/disposable email address
 - `catchall` - Domain accepts all emails (catch-all)
 - `role` - Role-based email (e.g., info@, support@)
+
+## Related links
+
+- [BillionVerify Email Checker](https://billionverify.com/email-checker): free email checker to check if an email address is valid
+- [BillionVerify API documentation](https://billionverify.com/docs)
 
 ## License
 
